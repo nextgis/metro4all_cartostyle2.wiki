@@ -44,7 +44,7 @@ WITH RECURSIVE groups_r AS (
   WHERE NOT idlist @> ARRAY[planet_osm_line_underways.osm_id]
   LIMIT 1)
 )
-SELECT groups_r.osm_id, ST_Union(planet_osm_line_underways.way) FROM groups_r, planet_osm_line_underways GROUP BY groups_r.osm_id;
+SELECT groups_r.osm_id, ST_Union(planet_osm_line_underways.way) AS way FROM groups_r, planet_osm_line_underways GROUP BY groups_r.osm_id;
 ```
 
 Данный подход взят [отсюда](http://gis.stackexchange.com/a/94228/3420), только `ST_Touches` заменён на `ST_Intersects`.
