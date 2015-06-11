@@ -1,28 +1,29 @@
 Предположим, у нас есть таблица, определённая следующим образом:
 
 ```sql
-CREATE TABLE lines ( id integer primary key, geom geometry(linestring) );
+CREATE TABLE planet_osm_line_underways AS SELECT * FROM planet_osm_line WHERE highway IN ('footway', 'steps') AND (z_order < 0);
+CREATE INDEX planet_osm_line_underways_way_idx ON planet_osm_line_underways USING gist(way);
 ```
 
 Для группировки пересекающихся линий создадим хранимую процедуру:
 
 ```sql
-CREATE OR REPLACE FUNCTION find_intersected(integer) returns integer[] AS
+CREATE OR REPLACE FUNCTION underways_intersected(bigint) returns bigint[] AS
 $$
 WITH RECURSIVE lines_r AS (
-  SELECT ARRAY[id] AS idlist, geom, id
-  FROM lines 
-  WHERE id = $1
+  SELECT ARRAY[osm_id] AS idlist, way, osm_id
+  FROM planet_osm_line_underways
+  WHERE osm_id = $1
   UNION ALL
-  SELECT array_append(lines_r.idlist, lines.id) AS idlist, 
-         lines.geom AS geom, 
-         lines.id AS id
-  FROM lines, lines_r
-  WHERE ST_Intersects(lines.geom, lines_r.geom)
-  AND NOT lines_r.idlist @> ARRAY[lines.id]
+  SELECT array_append(lines_r.idlist, planet_osm_line_underways.osm_id) AS idlist, 
+         planet_osm_line_underways.way AS way, 
+         planet_osm_line_underways.osm_id AS osm_id
+  FROM planet_osm_line_underways, lines_r
+  WHERE ST_Intersects(planet_osm_line_underways.way, lines_r.way)
+  AND NOT lines_r.idlist @> ARRAY[planet_osm_line_underways.osm_id]
 )
 SELECT 
-  array_agg(id) AS idlist
+  array_agg(osm_id) AS idlist
   FROM lines_r
 $$ 
 LANGUAGE 'sql';
@@ -32,19 +33,18 @@ LANGUAGE 'sql';
 
 ```sql
 WITH RECURSIVE groups_r AS (
-  (SELECT find_intersected(id) AS idlist, 
-          find_intersected(id) AS grouplist, 
-          id FROM lines WHERE id = 1)
+  (SELECT underways_intersected(osm_id) AS idlist, 
+          underways_intersected(osm_id) AS grouplist, 
+          osm_id FROM planet_osm_line_underways WHERE osm_id = 114652391)
   UNION ALL
-  (SELECT array_cat(groups_r.idlist,find_intersected(lines.id)) AS idlist,
-         find_intersected(lines.id) AS grouplist,
-         lines.id
-  FROM lines, groups_r
-  WHERE NOT idlist @> ARRAY[lines.id]
+  (SELECT array_cat(groups_r.idlist,underways_intersected(planet_osm_line_underways.osm_id)) AS idlist,
+         underways_intersected(planet_osm_line_underways.osm_id) AS grouplist,
+         planet_osm_line_underways.osm_id
+  FROM planet_osm_line_underways, groups_r
+  WHERE NOT idlist @> ARRAY[planet_osm_line_underways.osm_id]
   LIMIT 1)
 )
---SELECT id, grouplist FROM groups_r;
-SELECT groups_r.id, ST_AsText(ST_Union(lines.geom)) FROM groups_r, lines GROUP BY groups_r.id;
+SELECT groups_r.osm_id, ST_Union(planet_osm_line_underways.way) FROM groups_r, planet_osm_line_underways GROUP BY groups_r.osm_id;
 ```
 
 Данный подход взят [отсюда](http://gis.stackexchange.com/a/94228/3420), только `ST_Touches` заменён на `ST_Intersects`.
