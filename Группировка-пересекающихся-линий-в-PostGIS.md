@@ -1,7 +1,7 @@
 Предположим, у нас есть таблица, определённая следующим образом:
 
 ```sql
-CREATE TABLE planet_osm_line_underways AS SELECT * FROM planet_osm_line WHERE highway IN ('footway', 'steps') AND (z_order < 0);
+CREATE TABLE planet_osm_line_underways AS SELECT osm_id, CAST(null AS bigint) AS group_id, way FROM planet_osm_line WHERE highway IN ('footway', 'steps') AND (z_order < 0);
 CREATE INDEX planet_osm_line_underways_way_idx ON planet_osm_line_underways USING gist(way);
 ```
 
@@ -44,7 +44,9 @@ WITH RECURSIVE groups_r AS (
   WHERE NOT idlist @> ARRAY[planet_osm_line_underways.osm_id]
   LIMIT 1)
 )
-SELECT groups_r.osm_id, ST_Union(planet_osm_line_underways.way) AS way FROM groups_r, planet_osm_line_underways GROUP BY groups_r.osm_id;
+UPDATE planet_osm_line_underways AS underways SET group_id = groups.osm_id
+FROM groups_r AS groups
+WHERE groups.idlist @> ARRAY[underways.osm_id];
 ```
 
 Данный подход взят [отсюда](http://gis.stackexchange.com/a/94228/3420), только `ST_Touches` заменён на `ST_Intersects`.
