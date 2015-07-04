@@ -1,6 +1,9 @@
 Предположим, у нас есть таблица, определённая следующим образом:
 
 ```sql
+DROP INDEX IF EXISTS planet_osm_line_underways_way_idx;
+DROP TABLE IF EXISTS planet_osm_line_underways;
+
 CREATE TABLE planet_osm_line_underways AS SELECT osm_id, CAST(null AS bigint) AS group_id, way FROM planet_osm_line WHERE highway IN ('footway', 'steps') AND (z_order < 0);
 CREATE INDEX planet_osm_line_underways_way_idx ON planet_osm_line_underways USING gist(way);
 ```
