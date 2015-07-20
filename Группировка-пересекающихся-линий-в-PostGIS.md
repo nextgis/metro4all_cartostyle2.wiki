@@ -53,3 +53,18 @@ WHERE groups.idlist @> ARRAY[underways.osm_id];
 ```
 
 Данный подход взят [отсюда](http://gis.stackexchange.com/a/94228/3420), только `ST_Touches` заменён на `ST_Intersects`.
+
+В конце создаём итоговую таблицу с результатами:
+```sql
+CREATE TABLE planet_osm_line_underways_merged AS 
+SELECT group_id, ST_Union(way) AS way FROM
+  ( SELECT a.group_id, ST_Intersection(a.way, b.way) AS way
+    FROM planet_osm_line_underways AS a, planet_osm_line_underways AS b
+    WHERE ST_Intersects(a.way, b.way)
+    UNION
+    SELECT a.group_id, ST_Difference(a.way, b.way) AS way
+    FROM planet_osm_line_underways AS a, planet_osm_line_underways AS b
+    WHERE ST_Intersects(a.way, b.way)
+  ) AS underways
+GROUP BY group_id;
+```
